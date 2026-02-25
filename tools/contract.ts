@@ -7,12 +7,16 @@ import {
   withdraw,
   getReserves,
 } from "../lib/contract";
+import { AgentKitError, AgentKitErrorCode, isAgentKitError } from "../lib/errors";
 
-// Assuming env variables are already loaded elsewhere
 const STELLAR_PUBLIC_KEY = process.env.STELLAR_PUBLIC_KEY!;
 
 if (!STELLAR_PUBLIC_KEY) {
-  throw new Error("Missing Stellar environment variables");
+  throw new AgentKitError(
+    AgentKitErrorCode.CONFIG_MISSING,
+    "Missing Stellar environment variables",
+    {}
+  );
 }
 
 export const StellarLiquidityContractTool = new DynamicStructuredTool({
@@ -31,18 +35,30 @@ export const StellarLiquidityContractTool = new DynamicStructuredTool({
     inMax: z.string().optional(), // For swap
     shareAmount: z.string().optional(), // For withdraw
   }),
-  func: async ({
-    action,
-    to,
-    desiredA,
-    minA,
-    desiredB,
-    minB,
-    buyA,
-    out,
-    inMax,
-    shareAmount,
-  }) => {
+  func: async (input: unknown) => {
+    const {
+      action,
+      to,
+      desiredA,
+      minA,
+      desiredB,
+      minB,
+      buyA,
+      out,
+      inMax,
+      shareAmount,
+    } = input as {
+      action: string;
+      to?: string;
+      desiredA?: string;
+      minA?: string;
+      desiredB?: string;
+      minB?: string;
+      buyA?: boolean;
+      out?: string;
+      inMax?: string;
+      shareAmount?: string;
+    };
     try {
       switch (action) {
         case "get_share_id": {
@@ -81,9 +97,16 @@ export const StellarLiquidityContractTool = new DynamicStructuredTool({
         default:
           throw new Error("Unsupported action");
       }
-    } catch (error: any) {
-      console.error("StellarLiquidityContractTool error:", error.message);
-      throw new Error(`Failed to execute ${action}: ${error.message}`);
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : String(error);
+      console.error("StellarLiquidityContractTool error:", msg);
+      if (isAgentKitError(error)) throw error;
+      throw new AgentKitError(
+        AgentKitErrorCode.TOOL_EXECUTION_FAILED,
+        `Failed to execute ${action}: ${msg}`,
+        { action },
+        error
+      );
     }
   },
 });

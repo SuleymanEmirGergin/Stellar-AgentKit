@@ -292,6 +292,75 @@ const shareId = await agent.lp.getShareId();
 
 ---
 
+## 🚨 Error Handling
+
+All transaction methods (`swap`, `bridge`, `lp.*`, `launchToken`) may throw **AgentKitError** with a stable `code`, human-readable `message`, and optional `context` (e.g. `address`, `hash`, `network`) for debugging.
+
+Use `isAgentKitError(e)` to detect and `e.code` to handle specific cases:
+
+```typescript
+import { AgentClient, AgentKitErrorCode, isAgentKitError } from "stellartools";
+
+const agent = new AgentClient({ network: "testnet", publicKey: "G..." });
+
+try {
+  await agent.swap({ to: "G...", buyA: true, out: "100", inMax: "110" });
+} catch (e) {
+  if (isAgentKitError(e)) {
+    switch (e.code) {
+      case AgentKitErrorCode.INVALID_ADDRESS:
+        console.error("Bad address:", e.context?.to);
+        break;
+      case AgentKitErrorCode.SLIPPAGE_TOO_HIGH:
+        console.error("Slippage:", e.context?.out, e.context?.inMax);
+        break;
+      default:
+        console.error(e.code, e.message, e.context);
+    }
+  }
+  throw e;
+}
+```
+
+See [docs/errors.md](docs/errors.md) and [docs/api.md](docs/api.md) for the full error code reference.
+
+---
+
+## 🪙 Token Issuance
+
+Launch a Stellar classic asset (trustline + initial mint) via `launchToken`. Mainnet requires `allowMainnetTokenIssuance: true` and `ALLOW_MAINNET_TOKEN_ISSUANCE=true` in `.env`.
+
+```typescript
+import { AgentClient } from "stellartools";
+
+const agent = new AgentClient({
+  network: "testnet",
+  publicKey: process.env.STELLAR_PUBLIC_KEY,
+});
+
+const result = await agent.launchToken({
+  assetCode: "MYTKN",
+  decimals: 7,
+  initialSupply: "1000000",
+  issuerSecretKey: process.env.STELLAR_ISSUER_SECRET!,
+  distributorPublicKey: "G...",
+  // optional: lockIssuer
+});
+
+// result: { hash, network, assetCode, issuerPublicKey, distributorPublicKey, initialSupply }
+```
+
+Parameters and mainnet safeguards are documented in [docs/api.md](docs/api.md).
+
+---
+
+## 📚 API Reference
+
+- **Summary:** [docs/api.md](docs/api.md) — AgentClient methods, parameters, returns, and error codes.
+- **Generated docs:** Run `pnpm run docs:generate` to build TypeDoc output (e.g. in `docs/api-reference/`).
+
+---
+
 ## 🌐 Supported Networks
 
 - **Testnet** - Full support, no restrictions, safe for development
@@ -304,13 +373,15 @@ const shareId = await agent.lp.getShareId();
 ## 🧪 Testing
 
 ```bash
-# Run test suite
-node test/bridge-tests.mjs
+# Install and build
+pnpm install
+pnpm run build
 
-# View test results
-# ✅ 20/20 tests passed
-# ✅ 100% success rate
+# Run unit and error tests
+pnpm run test
 ```
+
+Tests include error handling (AgentKitError), swap validation, contract errors, and buildTransaction. Set `STELLAR_PUBLIC_KEY` (e.g. a testnet key or any valid-format `G...` address) so the SDK loads; CI sets a dummy value for validation-only tests.
 
 ---
 

@@ -1,0 +1,10 @@
+{
+  "entryPoints": ["index.ts", "agent.ts", "lib/errors.ts", "lib/tokenIssuance.ts"],
+  "out": "docs/api-reference",
+  "excludePrivate": true,
+  "excludeInternal": true,
+  "excludeProtected": true,
+  "readme": "none",
+  "plugin": [],
+  "name": "Stellar AgentKit API"
+}

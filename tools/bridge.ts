@@ -20,6 +20,7 @@ import { buildTransactionFromXDR } from "../utils/buildTransaction";
 import * as dotenv from "dotenv";
 import { DynamicStructuredTool } from "@langchain/core/tools";
 import { z } from "zod";
+import { AgentKitError, AgentKitErrorCode } from "../lib/errors";
 
 dotenv.config({ path: ".env" });
 
@@ -28,10 +29,7 @@ const privateKey = process.env.STELLAR_PRIVATE_KEY as string;
 
 type StellarNetwork = "stellar-testnet" | "stellar-mainnet";
 
-const STELLAR_NETWORK_CONFIG: Record
-  StellarNetwork,
-  { networkPassphrase: string }
-> = {
+const STELLAR_NETWORK_CONFIG: Record<StellarNetwork, { networkPassphrase: string }> = {
   "stellar-testnet": {
     networkPassphrase: Networks.TESTNET,
   },
@@ -63,13 +61,14 @@ export const bridgeTokenTool = new DynamicStructuredTool({
     toAddress: string;
     fromNetwork: StellarNetwork;
   }) => {
-    // Mainnet safeguard - additional layer beyond AgentClient
     if (
       fromNetwork === "stellar-mainnet" &&
       process.env.ALLOW_MAINNET_BRIDGE !== "true"
     ) {
-      throw new Error(
-        "Mainnet bridging is disabled. Set ALLOW_MAINNET_BRIDGE=true in your .env file to enable."
+      throw new AgentKitError(
+        AgentKitErrorCode.NETWORK_BLOCKED,
+        "Mainnet bridging is disabled. Set ALLOW_MAINNET_BRIDGE=true in your .env file to enable.",
+        { network: fromNetwork, amount, toAddress }
       );
     }
 
@@ -139,12 +138,13 @@ export const bridgeTokenTool = new DynamicStructuredTool({
         sentRestoreXdrTx.hash
       );
 
-      // Handle FAILED restore explicitly
       if (
         confirmRestoreXdrTx.status === rpc.Api.GetTransactionStatus.FAILED
       ) {
-        throw new Error(
-          `Restore transaction failed. Hash: ${sentRestoreXdrTx.hash}`
+        throw new AgentKitError(
+          AgentKitErrorCode.TX_FAILED,
+          `Restore transaction failed. Hash: ${sentRestoreXdrTx.hash}`,
+          { phase: "restore", hash: sentRestoreXdrTx.hash, amount, toAddress, network: fromNetwork }
         );
       }
 
@@ -184,7 +184,11 @@ export const bridgeTokenTool = new DynamicStructuredTool({
     }
 
     if (confirm.status === rpc.Api.GetTransactionStatus.FAILED) {
-      throw new Error(`Transaction failed. Hash: ${sent.hash}`);
+      throw new AgentKitError(
+        AgentKitErrorCode.TX_FAILED,
+        `Transaction failed. Hash: ${sent.hash}`,
+        { hash: sent.hash, amount, toAddress, network: fromNetwork }
+      );
     }
 
     // TrustLine check and setup for destinationToken if it is SRB
